@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>温室効果 気候変動 シミュレーション</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+<div class="max-w-4xl mx-auto p-4">
+  <h1 class="text-2xl font-bold text-center mb-1 text-orange-400">温室効果 気候変動 シミュレーション</h1>
+  <p class="text-center text-gray-400 text-sm mb-4">エネルギーバランスモデル（Stefan-Boltzmann 法則）による地球平均気温推計</p>
+  <p class="text-center text-xs text-yellow-600 mb-4">注: 教育娯楽目的の簡略モデルです。実際の気候科学は専門機関を参照してください。</p>
+
+  <!-- Controls -->
+  <div class="bg-gray-900 rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div>
+      <label for="slider-co2" class="block text-sm font-semibold text-orange-300 mb-1">
+        CO₂濃度 = <span id="lbl-co2">420</span> ppm
+      </label>
+      <input id="slider-co2" type="range" min="280" max="1200" value="420" class="w-full accent-orange-400" aria-label="CO₂濃度">
+      <div class="flex justify-between text-xs text-gray-500 mt-1">
+        <span>280 (産業革命前)</span><span>1200</span>
+      </div>
+    </div>
+    <div>
+      <label for="slider-albedo" class="block text-sm font-semibold text-orange-300 mb-1">
+        アルベド（反射率） = <span id="lbl-albedo">0.30</span>
+      </label>
+      <input id="slider-albedo" type="range" min="10" max="70" value="30" class="w-full accent-orange-400" aria-label="アルベド">
+      <div class="flex justify-between text-xs text-gray-500 mt-1">
+        <span>0.10（暗い）</span><span>0.70（明るい）</span>
+      </div>
+    </div>
+    <div>
+      <label for="slider-solar" class="block text-sm font-semibold text-orange-300 mb-1">
+        太陽定数 S = <span id="lbl-solar">1361</span> W/m²
+      </label>
+      <input id="slider-solar" type="range" min="1200" max="1500" value="1361" class="w-full accent-orange-400" aria-label="太陽定数">
+      <div class="flex justify-between text-xs text-gray-500 mt-1">
+        <span>1200</span><span>1500</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result display -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <div class="bg-gray-900 rounded-xl p-3 text-center">
+      <div class="text-xs text-gray-400 mb-1">推計地球平均気温</div>
+      <div id="temp-k" class="text-2xl font-bold text-orange-400">—</div>
+      <div class="text-xs text-gray-400">K</div>
+    </div>
+    <div class="bg-gray-900 rounded-xl p-3 text-center">
+      <div class="text-xs text-gray-400 mb-1">摂氏換算</div>
+      <div id="temp-c" class="text-2xl font-bold text-yellow-400">—</div>
+      <div class="text-xs text-gray-400">°C</div>
+    </div>
+    <div class="bg-gray-900 rounded-xl p-3 text-center">
+      <div class="text-xs text-gray-400 mb-1">産業革命前比</div>
+      <div id="temp-delta" class="text-2xl font-bold text-red-400">—</div>
+      <div class="text-xs text-gray-400">°C 変化</div>
+    </div>
+    <div class="bg-gray-900 rounded-xl p-3 text-center">
+      <div class="text-xs text-gray-400 mb-1">温室効果強度</div>
+      <div id="ghg-factor" class="text-2xl font-bold text-cyan-400">—</div>
+      <div class="text-xs text-gray-400">（相対値）</div>
+    </div>
+  </div>
+
+  <!-- Historical chart (SVG) -->
+  <div class="bg-gray-900 rounded-xl p-4 mb-4">
+    <h2 class="text-sm font-semibold text-orange-300 mb-3">過去280年 CO₂濃度 推移（概算内蔵データ）</h2>
+    <svg id="svg-history" viewBox="0 0 700 180" class="w-full" aria-label="過去280年CO₂濃度グラフ" role="img">
+      <defs>
+        <linearGradient id="gradLine" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#22d3ee"/>
+          <stop offset="100%" stop-color="#f97316"/>
+        </linearGradient>
+      </defs>
+      <!-- Y axis -->
+      <line x1="50" y1="10" x2="50" y2="155" stroke="#374151" stroke-width="1"/>
+      <!-- X axis -->
+      <line x1="50" y1="155" x2="690" y2="155" stroke="#374151" stroke-width="1"/>
+      <!-- Labels drawn via JS -->
+      <g id="svg-history-content"></g>
+    </svg>
+  </div>
+
+  <!-- 2100 Scenarios -->
+  <div class="bg-gray-900 rounded-xl p-4 mb-4">
+    <h2 class="text-sm font-semibold text-orange-300 mb-3">2100年 シナリオ（RCP 概算）</h2>
+    <div id="scenario-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+  </div>
+
+  <!-- Earth visualization -->
+  <div class="bg-gray-900 rounded-xl p-4 mb-4 flex justify-center">
+    <svg id="svg-earth" viewBox="0 0 400 200" class="w-full max-w-lg" aria-label="エネルギーバランス図">
+      <!-- Sun -->
+      <circle cx="50" cy="100" r="30" fill="#fbbf24" opacity="0.9"/>
+      <text x="50" y="105" text-anchor="middle" font-size="10" fill="#fff">太陽</text>
+      <!-- Incoming -->
+      <line x1="82" y1="90" x2="160" y2="90" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-in)"/>
+      <!-- Earth -->
+      <circle id="earth-circle" cx="210" cy="100" r="40" fill="#1d4ed8" opacity="0.9"/>
+      <text x="210" y="105" text-anchor="middle" font-size="11" fill="#fff">地球</text>
+      <!-- Reflected -->
+      <line x1="170" y1="70" x2="100" y2="50" stroke="#60a5fa" stroke-width="2" marker-end="url(#arr-ref)" stroke-dasharray="4,3"/>
+      <text x="135" y="46" font-size="9" fill="#93c5fd">反射</text>
+      <!-- Outgoing IR -->
+      <line x1="252" y1="90" x2="340" y2="60" stroke="#f97316" stroke-width="2" marker-end="url(#arr-out)"/>
+      <text x="305" y="52" font-size="9" fill="#fb923c">赤外線</text>
+      <!-- Atmosphere -->
+      <ellipse cx="210" cy="100" rx="60" ry="56" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.6"/>
+      <text id="atm-label" x="210" y="163" text-anchor="middle" font-size="9" fill="#34d399">大気（温室効果）</text>
+      <!-- GHG arrow back -->
+      <line x1="290" y1="80" x2="260" y2="95" stroke="#f97316" stroke-width="1.5" stroke-dasharray="3,3" marker-end="url(#arr-ghg)"/>
+      <text x="305" y="80" font-size="9" fill="#fb923c" opacity="0.7">温室</text>
+      <!-- Defs -->
+      <defs>
+        <marker id="arr-in" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#fbbf24"/>
+        </marker>
+        <marker id="arr-ref" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#60a5fa"/>
+        </marker>
+        <marker id="arr-out" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#f97316"/>
+        </marker>
+        <marker id="arr-ghg" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#f97316"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <!-- Explanation -->
+  <details class="bg-gray-900 rounded-xl p-4 text-sm text-gray-300">
+    <summary class="cursor-pointer font-semibold text-orange-300">モデルの説明</summary>
+    <div class="mt-3 space-y-2 leading-relaxed">
+      <p><strong>エネルギーバランスモデル</strong>: 入射エネルギー = 放射エネルギー の平衡から地球平均気温 T を求めます。</p>
+      <p><strong>Stefan-Boltzmann 法則</strong>: 放射エネルギー ∝ T⁴。地球放射 = σT⁴（σ = 5.67×10⁻⁸ W/m²/K⁴）。</p>
+      <p><strong>温室効果係数</strong>: CO₂濃度が倍増するごとに約 3.7 W/m² の放射強制力追加（IPCC 概算値ベース簡略計算）。</p>
+      <p><strong>RCP シナリオ</strong>: RCP2.6（低排出），RCP4.5（中程度），RCP8.5（高排出）の3シナリオ概算気温を表示。</p>
+      <p class="text-xs text-gray-500">注: 本モデルは大幅に簡略化されており、実際の気候モデルは海洋・雲・エアロゾル等の複雑なフィードバックを考慮します。</p>
+    </div>
+  </details>
+</div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'app-factory-greenhouse-climate-sim-v1';
+  const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  const state = Object.assign({
+    co2: 420, albedo: 0.30, solar: 1361
+  }, stored);
+
+  const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+  const sigma = 5.67e-8;
+  const CO2_PRE  = 280; // ppm pre-industrial
+  const T_REF    = 288; // K baseline (current ~15°C)
+
+  // Historical CO2 data (approximate, ppm)
+  const histData = [
+    {year:1750, co2:280}, {year:1800, co2:283}, {year:1850, co2:285},
+    {year:1900, co2:296}, {year:1950, co2:311}, {year:1960, co2:317},
+    {year:1970, co2:325}, {year:1980, co2:338}, {year:1990, co2:354},
+    {year:2000, co2:369}, {year:2010, co2:389}, {year:2020, co2:413},
+    {year:2024, co2:422}
+  ];
+
+  const scenarios = [
+    { id:'rcp26', label:'RCP 2.6 (低排出)', co2_2100: 420,  color:'#22d3ee', desc:'排出削減強化。気温上昇約+1.0°C（参考値）' },
+    { id:'rcp45', label:'RCP 4.5 (中排出)', co2_2100: 650,  color:'#fbbf24', desc:'部分的削減。気温上昇約+1.8°C（参考値）' },
+    { id:'rcp85', label:'RCP 8.5 (高排出)', co2_2100: 1370, color:'#f87171', desc:'現状維持。気温上昇約+4.0°C（参考値）' },
+  ];
+
+  function calcTemp(co2, albedo, solar) {
+    // Absorbed solar: (1-albedo) * S / 4
+    const absorbed = (1 - albedo) * solar / 4;
+    // Greenhouse forcing: ΔF = 5.35 * ln(co2/CO2_PRE)  [W/m²]  (IPCC simplified)
+    const deltaF = 5.35 * Math.log(co2 / CO2_PRE);
+    // Without GHG: T0^4 = absorbed / sigma
+    const T0 = Math.pow(absorbed / sigma, 0.25);
+    // With GHG: effective tau (simple parameterization)
+    const tau = 0.62 + 0.08 * (co2 / CO2_PRE - 1);  // emissivity
+    const T_eff = Math.pow(absorbed / (sigma * (1 - tau/2)), 0.25);
+    // We reference current: adjust so that co2=420, albedo=0.30, solar=1361 → ~288K
+    const calibCo2=420, calibAlb=0.30, calibSol=1361;
+    const absRef = (1-calibAlb)*calibSol/4;
+    const tauRef = 0.62 + 0.08*(calibCo2/CO2_PRE-1);
+    const T_ref_calc = Math.pow(absRef/(sigma*(1-tauRef/2)),0.25);
+    const offset = T_REF - T_ref_calc;
+    return T_eff + offset;
+  }
+
+  function update() {
+    const T = calcTemp(state.co2, state.albedo, state.solar);
+    const T_base = calcTemp(CO2_PRE, 0.30, 1361);
+    const delta = T - T_base;
+    const ghgF = 5.35 * Math.log(state.co2 / CO2_PRE);
+
+    document.getElementById('temp-k').textContent = T.toFixed(1);
+    document.getElementById('temp-c').textContent = (T - 273.15).toFixed(1);
+    document.getElementById('temp-delta').textContent = (delta >= 0 ? '+' : '') + delta.toFixed(2);
+    document.getElementById('ghg-factor').textContent = ghgF.toFixed(2) + ' W/m²';
+
+    document.getElementById('lbl-co2').textContent = state.co2;
+    document.getElementById('lbl-albedo').textContent = state.albedo.toFixed(2);
+    document.getElementById('lbl-solar').textContent = state.solar;
+
+    // Earth color
+    const heat = Math.min(Math.max((T - 255) / 50, 0), 1);
+    const r = Math.round(29 + 200*heat);
+    const g = Math.round(78 - 40*heat);
+    const b = Math.round(216 - 160*heat);
+    document.getElementById('earth-circle').setAttribute('fill', `rgb(${r},${g},${b})`);
+
+    renderHistory();
+    renderScenarios();
+    save();
+  }
+
+  function renderHistory() {
+    const svg = document.getElementById('svg-history-content');
+    svg.innerHTML = '';
+    const W = 640, H = 140, ox = 50, oy = 10;
+    const years = histData.map(d=>d.year);
+    const co2s  = histData.map(d=>d.co2);
+    const minY = 260, maxY = 450;
+    const minX = 1750, maxX = 2024;
+
+    function px(year){ return ox + (year - minX)/(maxX - minX)*(W); }
+    function py(co2) { return oy + H - (co2 - minY)/(maxY - minY)*H; }
+
+    // Grid
+    for (let v=280; v<=450; v+=50){
+      const y = py(v);
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1', ox); line.setAttribute('x2', ox+W);
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.setAttribute('stroke','#1f2937'); line.setAttribute('stroke-width','1');
+      svg.appendChild(line);
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x', ox-4); t.setAttribute('y', y+4);
+      t.setAttribute('text-anchor','end'); t.setAttribute('font-size','9');
+      t.setAttribute('fill','#6b7280'); t.textContent = v;
+      svg.appendChild(t);
+    }
+    for (let yr=1750; yr<=2024; yr+=50){
+      const x = px(yr);
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x', x); t.setAttribute('y', oy+H+16);
+      t.setAttribute('text-anchor','middle'); t.setAttribute('font-size','9');
+      t.setAttribute('fill','#6b7280'); t.textContent = yr;
+      svg.appendChild(t);
+    }
+
+    // Curve
+    let d = '';
+    histData.forEach((pt,i)=>{
+      const x = px(pt.year), y = py(pt.co2);
+      d += (i===0 ? `M${x},${y}` : ` L${x},${y}`);
+    });
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke','url(#gradLine)');
+    path.setAttribute('stroke-width','2.5');
+    svg.appendChild(path);
+
+    // Current CO2 marker
+    const curX = px(Math.min(state.co2 < 450 ? 2024 : 2024, 2024));
+    const curY = py(Math.min(state.co2, maxY));
+    if (state.co2 <= maxY) {
+      const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      dot.setAttribute('cx', curX); dot.setAttribute('cy', curY);
+      dot.setAttribute('r','5'); dot.setAttribute('fill','#f97316');
+      svg.appendChild(dot);
+    }
+
+    // Y label
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', 8); lbl.setAttribute('y', oy + H/2);
+    lbl.setAttribute('font-size','9'); lbl.setAttribute('fill','#9ca3af');
+    lbl.setAttribute('transform',`rotate(-90,8,${oy+H/2})`);
+    lbl.textContent = 'CO₂ ppm';
+    svg.appendChild(lbl);
+  }
+
+  function renderScenarios() {
+    const cont = document.getElementById('scenario-cards');
+    cont.innerHTML = '';
+    const baseT = calcTemp(CO2_PRE, 0.30, 1361);
+    scenarios.forEach(s => {
+      const T = calcTemp(s.co2_2100, 0.30, 1361);
+      const dT = T - baseT;
+      const div = document.createElement('div');
+      div.className = 'bg-gray-800 rounded-lg p-3';
+      div.innerHTML = `
+        <div class="font-semibold text-sm mb-1" style="color:${s.color}">${s.label}</div>
+        <div class="text-2xl font-bold mb-1" style="color:${s.color}">${dT>=0?'+':''}${dT.toFixed(1)} °C</div>
+        <div class="text-xs text-gray-400 mb-1">CO₂ 2100年: ${s.co2_2100} ppm</div>
+        <div class="text-xs text-gray-500">${s.desc}</div>
+      `;
+      cont.appendChild(div);
+    });
+  }
+
+  // Events
+  document.getElementById('slider-co2').addEventListener('input', e => {
+    state.co2 = parseInt(e.target.value); update();
+  });
+  document.getElementById('slider-albedo').addEventListener('input', e => {
+    state.albedo = parseInt(e.target.value) / 100; update();
+  });
+  document.getElementById('slider-solar').addEventListener('input', e => {
+    state.solar = parseInt(e.target.value); update();
+  });
+
+  // Init
+  document.getElementById('slider-co2').value    = state.co2;
+  document.getElementById('slider-albedo').value = Math.round(state.albedo * 100);
+  document.getElementById('slider-solar').value  = state.solar;
+  update();
+})();
+</script>
+</body>
+</html>
